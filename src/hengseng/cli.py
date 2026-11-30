@@ -14,6 +14,10 @@ app = typer.Typer(help="HengSeng & KRX Multilingual Social Sentiment Price Predi
 console = Console()
 
 
+def _format_hit_rate(value: float | None) -> str:
+    return f"{value:.2f}%" if value is not None else "n/a"
+
+
 @app.command()
 def check_config() -> None:
     """Inspect configured exchanges, assets, Apify Actor IDs, and API key status."""
@@ -95,7 +99,7 @@ def run(
             c.model_name,
             str(c.n_oos_samples),
             f"{c.rmse:.4f}",
-            f"{c.directional_accuracy_pct:.2f}%",
+            _format_hit_rate(c.directional_accuracy_pct),
             f"{c.strategy_sharpe:.2f}",
             f"{c.cumulative_return_pct:+.2f}%",
         )

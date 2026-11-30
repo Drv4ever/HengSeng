@@ -18,19 +18,18 @@ A Python sentiment and quantitative forecasting pipeline covering **5 HKEX (Hong
 
 ```powershell
 # 1. Create virtual environment & install dependencies
-uv venv
-uv pip install -e ".[dev]"
+uv sync --extra dev
 
 # 2. Configure API keys (copy .env.example -> .env)
 copy .env.example .env
 # Add GROQ_API_KEY (free tier), and optionally APIFY_API_TOKEN & EXA_API_KEY
 
 # 3. Inspect configuration & Actor IDs
-uv run hengseng check-config
+uv run --extra dev hengseng check-config
 
 # 4. Run pipeline:
 #    --mode auto  -> selects Apify and Exa independently when each key is present; otherwise uses public sources
-#    --mode free  -> zero-cost live scraping + yfinance + Groq/lexicon
+#    --mode free  -> public social/news sources + yfinance; optional Groq summaries
 #    --mode demo  -> deterministic offline synthetic bars, posts, and news (no network calls)
 uv run hengseng run --mode free
 ```
@@ -42,7 +41,7 @@ Open `reports/hengseng_report.html` in any browser to view the interactive visua
 ## Running Tests
 
 ```powershell
-uv run pytest -v
+uv run --extra dev pytest -v
 ```
 
 See [DECISION.md](DECISION.md) for architectural decisions, UTC causal alignment details, and out-of-sample validation methodology.

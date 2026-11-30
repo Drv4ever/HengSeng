@@ -30,7 +30,7 @@ def check_config() -> None:
     key_table.add_row("APIFY_API_TOKEN", "Yes" if settings.apify_api_token else "No (uses free public fallback)")
     key_table.add_row("EXA_API_KEY", "Yes" if settings.exa_api_key else "No (uses free RSS fallback)")
     key_table.add_row("TAVILY_API_KEY", "Yes" if settings.tavily_api_key else "No")
-    key_table.add_row("GROQ_API_KEY", "Yes" if settings.groq_api_key else "No (uses multilingual lexicon fallback)")
+    key_table.add_row("GROQ_API_KEY", "Yes" if settings.groq_api_key else "No (uses deterministic summary fallback)")
     console.print(key_table)
 
     for ex_id, ex in universe.items():

@@ -4,8 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
+from hengseng.config import load_universe
 from hengseng.features.sentiment_agent import extract_mentioned_levels, score_text_lexicon
 from hengseng.features.support_resistance import compute_support_resistance
+from hengseng.ingestion.utils import matches_asset
 
 
 def test_multilingual_lexicon_scoring() -> None:
@@ -13,6 +15,16 @@ def test_multilingual_lexicon_scoring() -> None:
     assert score_text_lexicon("삼성전자 외국인 매수 유입 강세 돌파 기대") > 0.3
     assert score_text_lexicon("공매도 급락 악재 이탈 손절") < -0.3
     assert score_text_lexicon("Regular market update without directional opinion") == 0.0
+
+
+def test_asset_matching_uses_numeric_token_boundaries() -> None:
+    assets = load_universe()["HKEX"].assets
+    tencent, alibaba = assets[0], assets[1]
+    assert matches_asset("$0700.HK Tencent rally", tencent)
+    assert matches_asset("700 looks strong", tencent)
+    assert not matches_asset("1700 turnover increased", tencent)
+    assert not matches_asset("9988", tencent)
+    assert matches_asset("Alibaba 9988", alibaba)
 
 
 def test_crowd_level_filtering_and_sr_ordering() -> None:

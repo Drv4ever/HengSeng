@@ -66,6 +66,14 @@
     .note-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 0.84rem; }
     .note-box strong { color: var(--accent); }
     .muted { color: var(--muted); }
+    @media (max-width: 600px) {
+      .container { padding: 16px 12px 36px; }
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
+      .card { padding: 14px; }
+      h1 { font-size: 1.3rem; }
+      table { font-size: 0.8rem; }
+      th, td { padding: 8px; }
+    }
   </style>
 </head>
 <body>
@@ -82,6 +90,32 @@
     </div>
   </header>
 
+  {% if run_manifest %}
+  <section class="card">
+    <h2>Run provenance</h2>
+    <p class="muted">Requested mode: {{ run_manifest.requested_mode }} · Effective mode: {{ run_manifest.effective_mode }} · Horizon: next completed {{ run_manifest.interval }} bar · Next-bar time is a weekday session estimate (exchange holidays are not modeled) · Sentiment: timestamped lexicon features; Groq summary only</p>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Exchange</th><th>Source</th><th>Provider</th><th>Actor</th><th>Status</th><th>Items</th><th>Coverage (UTC)</th><th>Note</th></tr></thead>
+        <tbody>
+          {% for item in run_manifest.ingestion %}
+          <tr>
+            <td>{{ item.exchange }}</td>
+            <td>{{ item.source_label }}</td>
+            <td class="mono">{{ item.provider }}</td>
+            <td class="mono">{{ item.actor_id or "—" }}</td>
+            <td><span class="badge {{ 'BULLISH' if item.status in ['success', 'fallback'] else 'NEUTRAL' }}">{{ item.status }}</span></td>
+            <td class="mono">{{ item.item_count }}</td>
+            <td class="mono">{% if item.first_item_utc %}{{ item.first_item_utc.strftime("%Y-%m-%d %H:%M") }} → {{ item.last_item_utc.strftime("%Y-%m-%d %H:%M") }}{% else %}—{% endif %}</td>
+            <td class="muted">{{ item.error or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
   {% for ex_id, sigs in signals_by_exchange.items() %}
   <section class="card">
     <h2>{{ ex_id }} Exchange — Ranked by Social Mentions, Sentiment &amp; Direction</h2>
@@ -93,8 +127,9 @@
             <th>Ticker / Asset</th>
             <th>Current Price</th>
             <th>n+1 Forecast</th>
+            <th>Forecast timing</th>
             <th>Social Sent</th>
-            <th>Exa News</th>
+            <th>News Sent</th>
             <th>Divergence</th>
             <th>Direction</th>
             <th>Position</th>
@@ -119,6 +154,7 @@
               </span><br/>
               <span class="muted" style="font-size:0.75rem;">[{{ "%.1f"|format(s.prediction_low) }} – {{ "%.1f"|format(s.prediction_high) }}]</span>
             </td>
+            <td class="mono"><span>{{ s.horizon_label }}</span><br/><span class="muted">Last complete: {{ s.last_completed_bar_utc.strftime("%Y-%m-%d %H:%M UTC") if s.last_completed_bar_utc else "unknown" }}</span><br/><span class="muted">Next scheduled: {{ s.expected_next_bar_utc.strftime("%Y-%m-%d %H:%M UTC") if s.expected_next_bar_utc else "unknown" }}</span></td>
             <td class="mono {{ 'pos-num' if s.sentiment_score >= 0 else 'neg-num' }}">{{ "%+.3f"|format(s.sentiment_score) }}</td>
             <td class="mono {{ 'pos-num' if s.news_sentiment_score >= 0 else 'neg-num' }}">{{ "%+.3f"|format(s.news_sentiment_score) }}</td>
             <td class="mono">{{ "%+.3f"|format(s.sentiment_divergence) }}</td>
@@ -184,6 +220,7 @@
           <tr>
             <th>Model</th>
             <th>OOS Samples</th>
+            <th>Evaluation Window (UTC)</th>
             <th>RMSE (% Price)</th>
             <th>MAE (% Price)</th>
             <th>MAPE (%)</th>
@@ -197,10 +234,11 @@
           <tr>
             <td><strong>{{ c.model_name }}</strong></td>
             <td class="mono">{{ c.n_oos_samples }}</td>
+            <td class="mono">{{ c.evaluation_start_utc.strftime("%Y-%m-%d") if c.evaluation_start_utc else "—" }} → {{ c.evaluation_end_utc.strftime("%Y-%m-%d") if c.evaluation_end_utc else "—" }}</td>
             <td class="mono">{{ "%.4f"|format(c.rmse) }}</td>
             <td class="mono">{{ "%.4f"|format(c.mae) }}</td>
             <td class="mono">{{ "%.4f"|format(c.mape_pct) }}</td>
-            <td class="mono {{ 'pos-num' if c.directional_accuracy_pct > 50 else '' }}">{{ "%.2f"|format(c.directional_accuracy_pct) }}%</td>
+            <td class="mono {{ 'pos-num' if c.directional_accuracy_pct is not none and c.directional_accuracy_pct > 50 else '' }}">{{ ("%.2f"|format(c.directional_accuracy_pct) ~ "%") if c.directional_accuracy_pct is not none else "n/a" }}</td>
             <td class="mono">{{ "%.2f"|format(c.strategy_sharpe) }}</td>
             <td class="mono {{ 'pos-num' if c.cumulative_return_pct >= 0 else 'neg-num' }}">{{ "%+.2f"|format(c.cumulative_return_pct) }}%</td>
           </tr>

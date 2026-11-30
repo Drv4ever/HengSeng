@@ -10,7 +10,7 @@ from urllib.parse import quote_plus
 import httpx
 
 from hengseng.ingestion.utils import parse_timestamp_utc
-from hengseng.schemas import AssetConfig, NewsArticle
+from hengseng.schemas import AssetConfig, IngestionStatus, NewsArticle
 
 
 def fetch_exa_news(
@@ -148,24 +148,72 @@ def ingest_asset_news(
     lookback_days: int = 10,
     mode: str = "auto",
 ) -> list[NewsArticle]:
-    """Ingest recent asset news using Exa (primary), Tavily, or free RSS fallback."""
+    """Compatibility wrapper returning articles from the provenance-aware API."""
+    articles, _status = ingest_asset_news_with_status(
+        asset=asset,
+        exa_api_key=exa_api_key,
+        tavily_api_key=tavily_api_key,
+        lookback_days=lookback_days,
+        mode=mode,
+    )
+    return articles
+
+
+def ingest_asset_news_with_status(
+    asset: AssetConfig,
+    exa_api_key: str = "",
+    tavily_api_key: str = "",
+    lookback_days: int = 10,
+    mode: str = "auto",
+) -> tuple[list[NewsArticle], IngestionStatus]:
+    """Fetch recent ticker news and report the selected provider without secret data."""
+    attempted: list[str] = []
+    error: str | None = None
     if mode != "free" and exa_api_key:
+        attempted.append("exa")
         try:
             res = fetch_exa_news(asset, exa_api_key=exa_api_key, lookback_days=lookback_days)
             if res:
-                return res
+                return res, _news_status(asset, "exa", res, "success")
         except Exception:
-            pass
+            error = "Exa request failed"
 
     if mode != "free" and tavily_api_key:
+        attempted.append("tavily")
         try:
             res = fetch_tavily_news(asset, tavily_api_key=tavily_api_key, lookback_days=lookback_days)
             if res:
-                return res
+                return res, _news_status(asset, "tavily", res, "fallback" if attempted[0] == "exa" else "success", error)
         except Exception:
-            pass
+            error = "Tavily request failed"
 
     try:
-        return fetch_free_rss_news(asset, lookback_days=lookback_days)
+        res = fetch_free_rss_news(asset, lookback_days=lookback_days)
+        status = "fallback" if attempted else ("success" if res else "empty")
+        if not res and error:
+            status = "failed"
+        return res, _news_status(asset, "google_news_rss", res, status, error)
     except Exception:
-        return []
+        message = f"{error}; RSS request failed" if error else "RSS request failed"
+        return [], _news_status(asset, "google_news_rss", [], "failed", message)
+
+
+def _news_status(
+    asset: AssetConfig,
+    provider: str,
+    articles: list[NewsArticle],
+    status: str,
+    error: str | None = None,
+) -> IngestionStatus:
+    timestamps = [article.published_utc for article in articles]
+    return IngestionStatus(
+        exchange=asset.exchange,
+        source_id=f"news:{asset.ticker}",
+        source_label=f"News ({asset.ticker})",
+        provider=provider,
+        status=status,  # type: ignore[arg-type]
+        item_count=len(articles),
+        first_item_utc=min(timestamps) if timestamps else None,
+        last_item_utc=max(timestamps) if timestamps else None,
+        error=error,
+    )

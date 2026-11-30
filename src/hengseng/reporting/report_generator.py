@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from hengseng.schemas import OOSModelComparison, TickerSignal
+from hengseng.schemas import OOSModelComparison, RunManifest, TickerSignal
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
@@ -53,7 +53,7 @@ def build_chart_payloads(
             if tdf.empty:
                 continue
             last_ts = pd.to_datetime(tdf["timestamp_utc"].iloc[-1], utc=True)
-            next_ts = (last_ts + pd.Timedelta(hours=1)).isoformat()
+            next_ts = s.expected_next_bar_utc.isoformat() if s.expected_next_bar_utc else (last_ts + pd.Timedelta(hours=1)).isoformat()
             ticker_series[s.ticker] = {
                 "timestamps": [pd.to_datetime(t, utc=True).isoformat() for t in tdf["timestamp_utc"]],
                 "closes": [round(float(c), 2) for c in tdf["close"]],
@@ -74,16 +74,13 @@ def build_chart_payloads(
     oos_curve = {"timestamps": [], "multimodal_cum_pct": [], "tech_cum_pct": []}
     if not oos_df.empty:
         grouped = oos_df.sort_values("timestamp_utc").groupby("timestamp_utc", as_index=False).agg(
-            actual_ret=("target_log_ret_next", "mean"),
-            pred_mm=("pred_ret_multimodal", "mean"),
-            pred_tech=("pred_ret_tech", "mean"),
+            multimodal_return=("strategy_ret_multimodal", "mean"),
+            tech_return=("strategy_ret_tech", "mean"),
         )
-        mm_strat = np.sign(grouped["pred_mm"].to_numpy()) * grouped["actual_ret"].to_numpy()
-        tech_strat = np.sign(grouped["pred_tech"].to_numpy()) * grouped["actual_ret"].to_numpy()
         oos_curve = {
             "timestamps": [pd.to_datetime(t, utc=True).isoformat() for t in grouped["timestamp_utc"]],
-            "multimodal_cum_pct": [round(float(x), 2) for x in (np.exp(np.cumsum(mm_strat)) - 1.0) * 100.0],
-            "tech_cum_pct": [round(float(x), 2) for x in (np.exp(np.cumsum(tech_strat)) - 1.0) * 100.0],
+            "multimodal_cum_pct": [round(float(x), 2) for x in (np.cumprod(1.0 + grouped["multimodal_return"].to_numpy()) - 1.0) * 100.0],
+            "tech_cum_pct": [round(float(x), 2) for x in (np.cumprod(1.0 + grouped["tech_return"].to_numpy()) - 1.0) * 100.0],
         }
 
     return {
@@ -101,6 +98,7 @@ def generate_visual_report(
     output_html: Path,
     output_json: Path,
     run_mode: str,
+    run_manifest: RunManifest | None = None,
 ) -> Path:
     """Render the interactive visual HTML report and export structured JSON signals."""
     signals_by_exchange: dict[str, list[TickerSignal]] = {}
@@ -119,6 +117,7 @@ def generate_visual_report(
     html = template.render(
         generated_at_utc=datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         run_mode=run_mode,
+        run_manifest=run_manifest,
         signals_by_exchange=signals_by_exchange,
         comparisons=comparisons,
         chart_payloads_json=json.dumps(payloads),
@@ -130,11 +129,13 @@ def generate_visual_report(
     output_html.write_text(html, encoding="utf-8")
 
     export_doc = {
+        "schema_version": "1.1",
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "run_mode": run_mode,
-        "oos_validation": [c.model_dump() for c in comparisons],
+        "run_manifest": run_manifest.model_dump(mode="json") if run_manifest else None,
+        "oos_validation": [c.model_dump(mode="json") for c in comparisons],
         "exchanges": {
-            ex: [s.model_dump() for s in sigs] for ex, sigs in signals_by_exchange.items()
+            ex: [s.model_dump(mode="json") for s in sigs] for ex, sigs in signals_by_exchange.items()
         },
     }
     output_json.write_text(json.dumps(export_doc, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -4,6 +4,7 @@ exchanges:
     timezone: "Asia/Hong_Kong"
     currency: "HKD"
     market_hours_utc: "01:30-08:00"
+    market_sessions_utc: ["01:30-04:00", "05:00-08:00"]
     social_sources:
       - id: "lihkg"
         label: "LIHKG (財經台)"
@@ -55,6 +56,7 @@ exchanges:
     timezone: "Asia/Seoul"
     currency: "KRW"
     market_hours_utc: "00:00-06:30"
+    market_sessions_utc: ["00:00-06:30"]
     social_sources:
       - id: "naver_finance"
         label: "Naver Finance (종목토론실)"

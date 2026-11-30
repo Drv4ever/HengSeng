@@ -28,6 +28,7 @@ class AssetConfig(BaseModel):
     exchange: str
     currency: str
     timezone: str
+    market_sessions_utc: list[str] = Field(default_factory=list)
     cashtags: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
 
@@ -38,6 +39,7 @@ class ExchangeConfig(BaseModel):
     timezone: str
     currency: str
     market_hours_utc: str
+    market_sessions_utc: list[str] = Field(default_factory=list)
     social_sources: list[SocialSourceConfig]
     assets: list[AssetConfig]
 
@@ -84,7 +86,9 @@ class NewsArticle(BaseModel):
 class PriceBar(BaseModel):
     ticker: str
     exchange: str
+    # timestamp_utc is the time the OHLCV bar became complete/available.
     timestamp_utc: datetime
+    bar_open_utc: datetime | None = None
     open: float
     high: float
     low: float
@@ -107,10 +111,36 @@ class OOSModelComparison(BaseModel):
     rmse: float
     mae: float
     mape_pct: float
-    directional_accuracy_pct: float
+    directional_accuracy_pct: float | None
     strategy_sharpe: float
     cumulative_return_pct: float
     n_oos_samples: int
+    evaluation_start_utc: datetime | None = None
+    evaluation_end_utc: datetime | None = None
+
+
+class IngestionStatus(BaseModel):
+    exchange: str
+    source_id: str
+    source_label: str
+    provider: str
+    actor_id: str | None = None
+    status: Literal["success", "empty", "fallback", "failed"]
+    item_count: int = 0
+    first_item_utc: datetime | None = None
+    last_item_utc: datetime | None = None
+    error: str | None = None
+
+
+class RunManifest(BaseModel):
+    requested_mode: str
+    effective_mode: str
+    interval: str
+    lookback_days: int
+    generated_at_utc: datetime
+    data_as_of_utc: datetime
+    sentiment_method: str = "multilingual_lexicon_for_model; Groq_for_current_summary_only"
+    ingestion: list[IngestionStatus] = Field(default_factory=list)
 
 
 class TickerSignal(BaseModel):
@@ -125,6 +155,8 @@ class TickerSignal(BaseModel):
     prediction_low: float
     prediction_high: float
     horizon_label: str = "n+1"
+    last_completed_bar_utc: datetime | None = None
+    expected_next_bar_utc: datetime | None = None
     sentiment_score: float
     news_sentiment_score: float
     sentiment_divergence: float

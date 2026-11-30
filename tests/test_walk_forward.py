@@ -1,5 +1,6 @@
 """Tests for purged expanding-window walk-forward out-of-sample validation."""
 
+import numpy as np
 import pandas as pd
 
 from hengseng.config import load_universe
@@ -29,6 +30,14 @@ def test_walk_forward_produces_three_baselines_without_leakage() -> None:
 
     assert len(wf.comparisons) == 3
     assert not wf.oos_predictions.empty
+    assert wf.comparisons[0].directional_accuracy_pct is None
+    assert wf.comparisons[0].evaluation_start_utc is not None
+    mm_returns = wf.oos_predictions.groupby("timestamp_utc")["strategy_ret_multimodal"].mean()
+    assert np.isclose(
+        wf.comparisons[2].cumulative_return_pct,
+        (np.prod(1.0 + mm_returns.to_numpy()) - 1.0) * 100.0,
+        atol=0.02,
+    )
     for comp in wf.comparisons:
         assert comp.n_oos_samples > 20
         assert comp.rmse >= 0.0

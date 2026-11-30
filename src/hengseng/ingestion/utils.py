@@ -110,9 +110,15 @@ def parse_timestamp_utc(
 
 
 def matches_asset(text: str, asset: AssetConfig) -> bool:
-    """Check whether text mentions any ticker, cashtag, or localized keyword for an asset."""
+    """Match an asset by exact ticker/code tokens or localized names and keywords."""
     lowered = text.lower()
     for token in [asset.ticker, asset.local_code, *asset.cashtags, *asset.keywords]:
-        if token and token.lower() in lowered:
+        if not token:
+            continue
+        candidate = token.lower()
+        if candidate.isascii() and re.fullmatch(r"[\w$#.-]+", candidate):
+            if re.search(rf"(?<![a-z0-9]){re.escape(candidate)}(?![a-z0-9])", lowered):
+                return True
+        elif candidate in lowered:
             return True
     return False

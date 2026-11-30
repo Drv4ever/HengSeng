@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import random
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, datetime, time, timedelta
 
 import numpy as np
 
@@ -35,7 +36,12 @@ _KR_BEAR_TEMPLATES = [
 ]
 
 
-def generate_synthetic_bars(asset: AssetConfig, days: int = 35) -> list[PriceBar]:
+def generate_synthetic_bars(
+    asset: AssetConfig,
+    days: int = 35,
+    as_of_utc: datetime | None = None,
+    interval: str = "1h",
+) -> list[PriceBar]:
     """Generate deterministic hourly OHLCV bars when offline (yfinance unreachable)."""
     seed = int(hashlib.md5(asset.ticker.encode()).hexdigest()[:8], 16)
     rng = np.random.default_rng(seed)
@@ -62,35 +68,69 @@ def generate_synthetic_bars(asset: AssetConfig, days: int = 35) -> list[PriceBar
     elif "005380" in asset.ticker:
         base_price = 225000.0
 
-    end_dt = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    end_dt = (as_of_utc or datetime.now(UTC)).astimezone(UTC)
     start_dt = end_dt - timedelta(days=days)
     bars: list[PriceBar] = []
     price = base_price
 
-    cur = start_dt
-    open_hours = set(range(1, 8)) if asset.exchange == "HKEX" else set(range(0, 7))
-    while cur <= end_dt:
-        if cur.weekday() < 5 and cur.hour in open_hours:
-            ret = float(rng.normal(0.0003, 0.0085))
-            o = price
-            c = max(o * (1.0 + ret), 1.0)
-            hi = max(o, c) * (1.0 + abs(float(rng.normal(0, 0.004))))
-            lo = min(o, c) * (1.0 - abs(float(rng.normal(0, 0.004))))
-            vol = float(rng.integers(150_000, 1_800_000))
-            bars.append(
-                PriceBar(
-                    ticker=asset.ticker,
-                    exchange=asset.exchange,
-                    timestamp_utc=cur,
-                    open=round(o, 2),
-                    high=round(hi, 2),
-                    low=round(lo, 2),
-                    close=round(c, 2),
-                    volume=vol,
+    interval_match = re.fullmatch(r"(\d+)(m|h|d)", interval)
+    if not interval_match:
+        raise ValueError(f"Unsupported interval: {interval}")
+    interval_value, interval_unit = int(interval_match.group(1)), interval_match.group(2)
+    duration = (
+        timedelta(minutes=interval_value)
+        if interval_unit == "m"
+        else timedelta(hours=interval_value)
+        if interval_unit == "h"
+        else None
+    )
+    sessions = asset.market_sessions_utc or (["01:30-08:00"] if asset.exchange == "HKEX" else ["00:00-06:30"])
+    day_count = (end_dt.date() - start_dt.date()).days
+    for day_offset in range(day_count + 1):
+        cur_day = start_dt.date() + timedelta(days=day_offset)
+        if cur_day.weekday() >= 5:
+            continue
+        for session in sessions:
+            start_text, end_text = session.split("-", maxsplit=1)
+            sh, sm = map(int, start_text.split(":"))
+            eh, em = map(int, end_text.split(":"))
+            session_start = datetime.combine(cur_day, time(sh, sm), tzinfo=UTC)
+            session_end = datetime.combine(cur_day, time(eh, em), tzinfo=UTC)
+            cur = session_start
+            if duration is None:
+                bar_open = session_start
+                bar_close = session_end
+                if bar_close > end_dt or bar_open < start_dt:
+                    continue
+                times = [(bar_open, bar_close)]
+            else:
+                times = []
+                while cur < session_end:
+                    close_time = min(cur + duration, session_end)
+                    if close_time <= end_dt and cur >= start_dt:
+                        times.append((cur, close_time))
+                    cur = close_time
+            for bar_open, bar_close in times:
+                ret = float(rng.normal(0.0003, 0.0085))
+                o = price
+                c = max(o * (1.0 + ret), 1.0)
+                hi = max(o, c) * (1.0 + abs(float(rng.normal(0, 0.004))))
+                lo = min(o, c) * (1.0 - abs(float(rng.normal(0, 0.004))))
+                vol = float(rng.integers(150_000, 1_800_000))
+                bars.append(
+                    PriceBar(
+                        ticker=asset.ticker,
+                        exchange=asset.exchange,
+                        timestamp_utc=bar_close,
+                        bar_open_utc=bar_open,
+                        open=round(o, 2),
+                        high=round(hi, 2),
+                        low=round(lo, 2),
+                        close=round(c, 2),
+                        volume=vol,
+                    )
                 )
-            )
-            price = c
-        cur += timedelta(hours=1)
+                price = c
     return bars
 
 
@@ -98,11 +138,12 @@ def generate_demo_social_and_news(
     exchange: ExchangeConfig,
     bars_by_ticker: dict[str, list[PriceBar]],
     lookback_days: int = 10,
+    as_of_utc: datetime | None = None,
 ) -> tuple[list[SocialPost], list[NewsArticle]]:
     """Create realistic multilingual social posts & news aligned to actual bar volatility/returns."""
     posts: list[SocialPost] = []
     articles: list[NewsArticle] = []
-    now = datetime.now(UTC)
+    now = as_of_utc or datetime.now(UTC)
     cutoff = now - timedelta(days=lookback_days)
 
     for asset in exchange.assets:

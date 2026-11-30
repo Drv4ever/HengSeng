@@ -1,6 +1,6 @@
 # HengSeng & KRX Multilingual Sentiment Price Prediction Agent
 
-A Python-based agentic sentiment & quantitative forecasting pipeline covering **5 HKEX (Hong Kong)** and **5 KRX (South Korea)** equities across **2 social sources per exchange**, **Exa.com news**, **Groq LLM multilingual extraction**, **hybrid Support/Resistance detection**, and **purged Walk-Forward out-of-sample validation** predicting `n+1` prices.
+A Python sentiment and quantitative forecasting pipeline covering **5 HKEX (Hong Kong)** and **5 KRX (South Korea)** equities, two configured social sources per exchange, recent news, hybrid support/resistance detection, and purged walk-forward out-of-sample validation. `n+1` means the next completed bar at the selected interval (one hour by default).
 
 ## Asset Universe & Apify Actor IDs
 
@@ -29,13 +29,15 @@ copy .env.example .env
 uv run hengseng check-config
 
 # 4. Run pipeline:
-#    --mode auto  -> uses Apify + Exa if keys present, else free public web + RSS + yfinance + Groq
+#    --mode auto  -> selects Apify and Exa independently when each key is present; otherwise uses public sources
 #    --mode free  -> zero-cost live scraping + yfinance + Groq/lexicon
-#    --mode demo  -> deterministic offline/yfinance-anchored multilingual demo run
+#    --mode demo  -> deterministic offline synthetic bars, posts, and news (no network calls)
 uv run hengseng run --mode free
 ```
 
-Open `reports/hengseng_report.html` in any browser to view the interactive visual report sorted by social mentions, sentiment score, and direction per exchange.
+`live` mode requires both `APIFY_API_TOKEN` and `EXA_API_KEY`; it falls back to public sources when a provider call fails and records the selected adapter in the report. `auto` selects each provider independently. Keep real API tokens in `.env` or environment variables; never commit them.
+
+Open `reports/hengseng_report.html` in any browser to view the interactive visual report sorted by social mentions, sentiment score, and direction per exchange. The report includes a run provenance table, source coverage, forecast horizon and last completed bar, plus out-of-sample results. Lexicon scores are the timestamped model sentiment features; Groq is used only to summarize the current ticker window.
 
 ## Running Tests
 

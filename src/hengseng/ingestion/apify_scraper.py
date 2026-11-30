@@ -10,7 +10,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from hengseng.ingestion.utils import matches_asset, parse_timestamp_utc
-from hengseng.schemas import ExchangeConfig, SocialPost, SocialSourceConfig
+from hengseng.schemas import ExchangeConfig, IngestionStatus, SocialPost, SocialSourceConfig
 
 _HEADERS = {
     "User-Agent": (
@@ -507,8 +507,25 @@ def ingest_exchange_social(
     lookback_days: int = 10,
     mode: str = "auto",
 ) -> list[SocialPost]:
-    """Ingest all 2 social sources for an exchange using Apify first, then free direct fallback."""
+    """Compatibility wrapper returning posts from the provenance-aware ingestion API."""
+    posts, _statuses = ingest_exchange_social_with_status(
+        exchange=exchange,
+        apify_token=apify_token,
+        lookback_days=lookback_days,
+        mode=mode,
+    )
+    return posts
+
+
+def ingest_exchange_social_with_status(
+    exchange: ExchangeConfig,
+    apify_token: str = "",
+    lookback_days: int = 10,
+    mode: str = "auto",
+) -> tuple[list[SocialPost], list[IngestionStatus]]:
+    """Ingest each configured social source and return safe provider provenance."""
     all_posts: list[SocialPost] = []
+    statuses: list[IngestionStatus] = []
     free_dispatch = {
         "telegram_hk": scrape_free_telegram_hk,
         "lihkg": scrape_free_lihkg,
@@ -518,6 +535,10 @@ def ingest_exchange_social(
 
     for source in exchange.social_sources:
         source_posts: list[SocialPost] = []
+        provider = "none"
+        status = "empty"
+        error_type: str | None = None
+        actor_id: str | None = None
         if mode != "free" and apify_token:
             try:
                 source_posts = scrape_with_apify_source(
@@ -526,8 +547,13 @@ def ingest_exchange_social(
                     source=source,
                     lookback_days=lookback_days,
                 )
+                if source_posts:
+                    provider = "apify"
+                    actor_id = source.apify_actor_id
+                    status = "success"
             except Exception:
                 source_posts = []
+                error_type = "Apify request failed"
 
         if not source_posts and source.id in free_dispatch:
             try:
@@ -536,8 +562,45 @@ def ingest_exchange_social(
                     source=source,
                     lookback_days=lookback_days,
                 )
+                provider = "public_direct"
+                actor_id = source.apify_actor_id
+                status = "fallback" if error_type or (mode != "free" and apify_token) else "success"
             except Exception:
                 source_posts = []
+                provider = "public_direct"
+                status = "failed"
+                error_type = (
+                    f"{error_type}; public source request failed"
+                    if error_type
+                    else "Public source request failed"
+                )
+
+        if source_posts:
+            observed_actors = {p.actor_id for p in source_posts}
+            actor_id = sorted(observed_actors)[0]
+            if provider == "none":
+                provider = "public_direct"
+                status = "success"
+        elif status != "failed":
+            status = "empty"
+            if provider == "none":
+                provider = "public_direct" if mode == "free" or not apify_token else "apify_and_public"
+
+        timestamps = [p.timestamp_utc for p in source_posts]
+        statuses.append(
+            IngestionStatus(
+                exchange=exchange.id,
+                source_id=source.id,
+                source_label=source.label,
+                provider=provider,
+                actor_id=actor_id,
+                status=status,
+                item_count=len(source_posts),
+                first_item_utc=min(timestamps) if timestamps else None,
+                last_item_utc=max(timestamps) if timestamps else None,
+                error=error_type,
+            )
+        )
 
         all_posts.extend(source_posts)
 
@@ -545,4 +608,4 @@ def ingest_exchange_social(
     dedup: dict[str, SocialPost] = {}
     for p in all_posts:
         dedup[p.post_id] = p
-    return sorted(dedup.values(), key=lambda x: x.timestamp_utc)
+    return sorted(dedup.values(), key=lambda x: x.timestamp_utc), statuses

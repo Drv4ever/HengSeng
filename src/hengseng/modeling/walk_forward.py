@@ -21,6 +21,18 @@ class WalkForwardOutput:
     comparisons: list[OOSModelComparison]
 
 
+def _strategy_returns(df_eval: pd.DataFrame, pred_col: str) -> pd.Series:
+    """Return per-row simple strategy returns with turnover charged per ticker."""
+    result = pd.Series(index=df_eval.index, dtype=float)
+    for _ticker, ticker_rows in df_eval.groupby("ticker", sort=False):
+        ticker_rows = ticker_rows.sort_values("timestamp_utc")
+        position = np.sign(ticker_rows[pred_col].to_numpy(dtype=float))
+        actual = np.expm1(ticker_rows["target_log_ret_next"].to_numpy(dtype=float))
+        turnover = np.abs(np.diff(position, prepend=0.0))
+        result.loc[ticker_rows.index] = position * actual - 0.0005 * turnover
+    return result
+
+
 def _fit_ridge(X: np.ndarray, y: np.ndarray) -> Pipeline:
     pipe = Pipeline([("scaler", StandardScaler()), ("ridge", Ridge(alpha=5.0))])
     pipe.fit(X, y)
@@ -56,32 +68,52 @@ def _compute_metrics(df_eval: pd.DataFrame, pred_col: str, model_name: str) -> O
     mae_pct = float(np.mean(np.abs(rel_err)) * 100.0)
     mape = float(np.mean(np.abs(pred_close - actual_close) / np.maximum(actual_close, 1e-6)) * 100.0)
 
-    if model_name.startswith("Naive"):
-        hit_rate = 50.0
-        strat_rets = np.zeros_like(actual_ret)
-    else:
-        non_zero = np.abs(actual_ret) > 1e-8
-        if np.any(non_zero):
-            hit_rate = float(np.mean(np.sign(pred_ret[non_zero]) == np.sign(actual_ret[non_zero])) * 100.0)
-        else:
-            hit_rate = 50.0
-        # Simple long/short directional strategy with 5 bps transaction cost on sign flips
-        pos = np.sign(pred_ret)
-        strat_rets = pos * actual_ret - 0.0005 * np.abs(np.diff(pos, prepend=0.0))
+    non_zero = np.abs(actual_ret) > 1e-8
+    hit_rate = (
+        float(np.mean(np.sign(pred_ret[non_zero]) == np.sign(actual_ret[non_zero])) * 100.0)
+        if np.any(non_zero) and not model_name.startswith("Naive")
+        else None
+    )
 
-    std_r = float(np.std(strat_rets))
-    sharpe = float((np.mean(strat_rets) / std_r) * np.sqrt(252 * 6)) if std_r > 1e-9 else 0.0
-    cum_ret = float((np.exp(np.sum(strat_rets)) - 1.0) * 100.0)
+    # Apply turnover costs within each asset's own time series, then equal-weight
+    # the available asset returns at each bar timestamp.
+    strat_frame = df_eval[["timestamp_utc"]].copy()
+    strat_frame["strategy_return"] = _strategy_returns(df_eval, pred_col)
+    portfolio_returns = (
+        strat_frame
+        .groupby("timestamp_utc")["strategy_return"]
+        .mean()
+        .sort_index()
+        .to_numpy(dtype=float)
+    )
+    periods_per_session = (
+        df_eval.assign(session_date=pd.to_datetime(df_eval["timestamp_utc"], utc=True).dt.date)
+        .groupby(["ticker", "session_date"])
+        .size()
+        .median()
+    )
+    if pd.isna(periods_per_session):
+        periods_per_session = 1.0
+    annualization_periods = 252.0 * max(1.0, float(periods_per_session))
+    std_r = float(np.std(portfolio_returns))
+    sharpe = (
+        float((np.mean(portfolio_returns) / std_r) * np.sqrt(annualization_periods))
+        if std_r > 1e-9
+        else 0.0
+    )
+    cum_ret = float((np.prod(1.0 + portfolio_returns) - 1.0) * 100.0)
 
     return OOSModelComparison(
         model_name=model_name,
         rmse=round(rmse_pct, 4),
         mae=round(mae_pct, 4),
         mape_pct=round(mape, 4),
-        directional_accuracy_pct=round(hit_rate, 2),
+        directional_accuracy_pct=round(hit_rate, 2) if hit_rate is not None else None,
         strategy_sharpe=round(sharpe, 2),
         cumulative_return_pct=round(cum_ret, 2),
         n_oos_samples=len(df_eval),
+        evaluation_start_utc=pd.to_datetime(df_eval["timestamp_utc"], utc=True).min().to_pydatetime(),
+        evaluation_end_utc=pd.to_datetime(df_eval["timestamp_utc"], utc=True).max().to_pydatetime(),
     )
 
 
@@ -150,6 +182,9 @@ def run_walk_forward_validation(
         raise ValueError("Walk-forward validation produced 0 out-of-sample folds.")
 
     oos_df = pd.concat(oos_frames, ignore_index=True).sort_values(["timestamp_utc", "ticker"]).reset_index(drop=True)
+    oos_df["strategy_ret_tech"] = _strategy_returns(oos_df, "pred_ret_tech")
+    oos_df["strategy_ret_multimodal"] = _strategy_returns(oos_df, "pred_ret_multimodal")
+    oos_df["strategy_ret_naive"] = _strategy_returns(oos_df, "pred_ret_naive")
     oos_df["pred_close_multimodal"] = oos_df["close"] * np.exp(np.clip(oos_df["pred_ret_multimodal"], -0.15, 0.15))
 
     comparisons = [

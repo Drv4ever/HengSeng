@@ -71,13 +71,39 @@ def compute_engagement_weight(post: SocialPost) -> float:
 def score_text_lexicon(text: str) -> float:
     """Fast deterministic multilingual lexicon scorer returning [-1.0, 1.0]."""
     lowered = text.lower()
-    bull_hits = sum(1 for term in _BULLISH_TERMS if term in lowered)
-    bear_hits = sum(1 for term in _BEARISH_TERMS if term in lowered)
+    bull_hits = 0
+    bear_hits = 0
+    for term, polarity in [*((t, 1) for t in _BULLISH_TERMS), *((t, -1) for t in _BEARISH_TERMS)]:
+        term_lower = term.lower()
+        position = lowered.find(term_lower)
+        if position < 0:
+            continue
+        negated = _term_is_negated(lowered, position, position + len(term_lower))
+        effective_polarity = -polarity if negated else polarity
+        if effective_polarity > 0:
+            bull_hits += 1
+        else:
+            bear_hits += 1
     total = bull_hits + bear_hits
     if total == 0:
         return 0.0
     raw = (bull_hits - bear_hits) / math.sqrt(total + 1.0)
     return round(max(-1.0, min(1.0, raw)), 4)
+
+
+def _term_is_negated(text: str, start: int, end: int) -> bool:
+    """Recognize short English, Chinese, and Korean negation contexts."""
+    before = text[max(0, start - 16) : start]
+    after = text[end : end + 10]
+    if re.search(r"\b(?:not|no|never|without|isn't|doesn't|can't|won't)(?:\s+\w+){0,2}\s*$", before):
+        return True
+    if re.search(r"\b(?:not|no|never|without|isn't|doesn't|can't|won't)\b", after):
+        return True
+    if any(mark in before[-5:] for mark in ("唔", "不", "冇", "未", "無", "没有", "並非")):
+        return True
+    if any(mark in before[-8:] + after[:6] for mark in ("안", "못", "않", "없", "아니")):
+        return True
+    return False
 
 
 def score_posts(

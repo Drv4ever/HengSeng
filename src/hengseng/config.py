@@ -70,6 +70,7 @@ def load_universe(config_path: Path | None = None) -> dict[str, ExchangeConfig]:
                 exchange=ex_id,
                 currency=ex_data["currency"],
                 timezone=ex_data["timezone"],
+                market_sessions_utc=ex_data.get("market_sessions_utc", []),
             )
             for a in ex_data.get("assets", [])
         ]
@@ -79,6 +80,7 @@ def load_universe(config_path: Path | None = None) -> dict[str, ExchangeConfig]:
             timezone=ex_data["timezone"],
             currency=ex_data["currency"],
             market_hours_utc=ex_data["market_hours_utc"],
+            market_sessions_utc=ex_data.get("market_sessions_utc", []),
             social_sources=sources,
             assets=assets,
         )

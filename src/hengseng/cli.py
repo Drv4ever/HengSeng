@@ -48,8 +48,13 @@ def run(
     lookback_days: int = typer.Option(10, help="Social & news lookback window in days"),
 ) -> None:
     """Run the full ingestion, Groq sentiment analysis, OOS validation, and report pipeline."""
+    if mode not in {"auto", "live", "free", "demo"}:
+        raise typer.BadParameter("choose one of: auto, live, free, demo", param_hint="--mode")
     console.print(f"[bold cyan]Running HengSeng pipeline[/bold cyan] (mode={mode}, interval={interval}, days={lookback_days})...")
-    result = run_pipeline(mode=mode, interval=interval, lookback_days=lookback_days)
+    try:
+        result = run_pipeline(mode=mode, interval=interval, lookback_days=lookback_days)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--mode") from exc
     console.print(f"[green]Completed in effective mode:[/green] {result.effective_mode}")
 
     for ex_id in ("HKEX", "KRX"):

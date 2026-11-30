@@ -2,7 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
+from hengseng.config import load_universe
 from hengseng.features.aligner import align_asset_features
+from hengseng.features.sentiment_agent import score_text_lexicon
+from hengseng.ingestion.market_data import _bar_close_time, next_scheduled_bar_close
 from hengseng.ingestion.utils import parse_timestamp_utc
 from hengseng.schemas import NewsArticle, PriceBar, ScoredPost
 
@@ -75,3 +78,98 @@ def test_causal_bar_alignment_zero_lookahead() -> None:
     # News at 2h10m must NOT affect bar 2 (2h00m), only bar 3 (3h00m)
     assert df.loc[2, "news_sent_24b"] == 0.0
     assert df.loc[3, "news_sent_24b"] == 0.8
+
+
+def test_event_at_bar_close_is_available_in_that_completed_bar() -> None:
+    t0 = datetime(2026, 11, 28, 1, 0, tzinfo=UTC)
+    bars = [
+        PriceBar(
+            ticker="0700.HK",
+            exchange="HKEX",
+            timestamp_utc=t0 + timedelta(hours=i),
+            open=100,
+            high=102,
+            low=99,
+            close=101 + i,
+            volume=1000,
+        )
+        for i in range(3)
+    ]
+    post = ScoredPost(
+        post_id="at-close",
+        exchange="HKEX",
+        ticker="0700.HK",
+        source="lihkg",
+        actor_id="test",
+        timestamp_utc=t0 + timedelta(hours=1),
+        text="睇好",
+        sentiment_score=0.8,
+        direction="BULLISH",
+    )
+
+    aligned = align_asset_features(bars, [post], [])
+    assert aligned.loc[1, "mention_count_bar"] == 1
+
+
+def test_after_hours_and_weekend_events_wait_for_next_completed_bar() -> None:
+    fri = datetime(2026, 11, 27, 4, 0, tzinfo=UTC)
+    mon = datetime(2026, 11, 30, 2, 30, tzinfo=UTC)
+    bars = [
+        PriceBar(
+            ticker="0700.HK",
+            exchange="HKEX",
+            timestamp_utc=fri,
+            open=100,
+            high=102,
+            low=99,
+            close=101,
+            volume=1000,
+        ),
+        PriceBar(
+            ticker="0700.HK",
+            exchange="HKEX",
+            timestamp_utc=mon,
+            open=101,
+            high=103,
+            low=100,
+            close=102,
+            volume=1200,
+        ),
+    ]
+    post = ScoredPost(
+        post_id="weekend-post",
+        exchange="HKEX",
+        ticker="0700.HK",
+        source="lihkg",
+        actor_id="test",
+        timestamp_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+        text="睇好",
+        sentiment_score=0.8,
+        direction="BULLISH",
+    )
+
+    aligned = align_asset_features(bars, [post], [])
+    assert aligned.loc[0, "mention_count_bar"] == 0
+    assert aligned.loc[1, "mention_count_bar"] == 1
+
+
+def test_exchange_session_bar_close_times() -> None:
+    universe = load_universe()
+    hk = universe["HKEX"].assets[0]
+    kr = universe["KRX"].assets[0]
+    assert _bar_close_time(datetime(2026, 11, 27, 3, 30, tzinfo=UTC), hk, "1h") == datetime(
+        2026, 11, 27, 4, 0, tzinfo=UTC
+    )
+    assert _bar_close_time(datetime(2026, 11, 27, 4, 30, tzinfo=UTC), hk, "1h") is None
+    assert _bar_close_time(datetime(2026, 11, 27, 6, 0, tzinfo=UTC), kr, "1h") == datetime(
+        2026, 11, 27, 6, 30, tzinfo=UTC
+    )
+    assert next_scheduled_bar_close(datetime(2026, 11, 27, 8, 0, tzinfo=UTC), hk, "1h") == datetime(
+        2026, 11, 30, 2, 30, tzinfo=UTC
+    )
+
+
+def test_multilingual_negation_flips_lexicon_polarity() -> None:
+    assert score_text_lexicon("not bullish") < 0
+    assert score_text_lexicon("唔睇好") < 0
+    assert score_text_lexicon("매수 안 함") < 0

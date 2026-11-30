@@ -22,6 +22,8 @@ def test_end_to_end_demo_pipeline(tmp_path: Path, monkeypatch) -> None:
         raise AssertionError("demo mode must not call market data providers")
 
     monkeypatch.setattr("hengseng.pipeline.fetch_ohlcv_bars", network_must_not_run)
+    monkeypatch.setattr("hengseng.pipeline.ingest_exchange_social_with_status", network_must_not_run)
+    monkeypatch.setattr("hengseng.pipeline.ingest_asset_news_with_status", network_must_not_run)
     analyze = pipeline.analyze_ticker_with_groq
 
     def offline_summary(*args, **kwargs):

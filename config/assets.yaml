@@ -1,0 +1,99 @@
+exchanges:
+  HKEX:
+    name: "Hong Kong Stock Exchange (Hang Seng)"
+    timezone: "Asia/Hong_Kong"
+    currency: "HKD"
+    market_hours_utc: "01:30-08:00"
+    social_sources:
+      - id: "lihkg"
+        label: "LIHKG (財經台)"
+        apify_actor_id: "thescrapelab/lihkg-posts-replies"
+        apify_fallback_actor_id: "apify/playwright-scraper"
+        base_url: "https://lihkg.com/category/15"
+      - id: "telegram_hk"
+        label: "Telegram (HK Equities)"
+        apify_actor_id: "tri_angle/telegram-scraper"
+        apify_fallback_actor_id: "apify/cheerio-scraper"
+        channels:
+          - "hkstocknews"
+          - "hsinvestment"
+          - "aastocks_news"
+    assets:
+      - ticker: "0700.HK"
+        local_code: "0700"
+        name: "Tencent Holdings"
+        local_name: "騰訊控股"
+        cashtags: ["$0700", "$0700.HK", "#0700"]
+        keywords: ["0700", "騰訊", "騰訊控股", "Tencent", "700"]
+      - ticker: "9988.HK"
+        local_code: "9988"
+        name: "Alibaba Group"
+        local_name: "阿里巴巴"
+        cashtags: ["$9988", "$9988.HK", "$BABA", "#9988"]
+        keywords: ["9988", "阿里", "阿里巴巴", "Alibaba", "BABA"]
+      - ticker: "3690.HK"
+        local_code: "3690"
+        name: "Meituan"
+        local_name: "美團"
+        cashtags: ["$3690", "$3690.HK", "#3690"]
+        keywords: ["3690", "美團", "Meituan"]
+      - ticker: "1810.HK"
+        local_code: "1810"
+        name: "Xiaomi Corp"
+        local_name: "小米集團"
+        cashtags: ["$1810", "$1810.HK", "#1810"]
+        keywords: ["1810", "小米", "Xiaomi"]
+      - ticker: "1211.HK"
+        local_code: "1211"
+        name: "BYD Company"
+        local_name: "比亞迪"
+        cashtags: ["$1211", "$1211.HK", "#1211"]
+        keywords: ["1211", "比亞迪", "BYD"]
+
+  KRX:
+    name: "Korea Exchange (KOSPI)"
+    timezone: "Asia/Seoul"
+    currency: "KRW"
+    market_hours_utc: "00:00-06:30"
+    social_sources:
+      - id: "naver_finance"
+        label: "Naver Finance (종목토론실)"
+        apify_actor_id: "apify/cheerio-scraper"
+        apify_alt_actor_id: "parseforge/naver-finance-scraper"
+        board_url_template: "https://finance.naver.com/item/board.naver?code={local_code}"
+      - id: "daum_finance"
+        label: "Daum Finance Forums"
+        apify_actor_id: "apify/cheerio-scraper"
+        apify_fallback_actor_id: "apify/playwright-scraper"
+        talks_api_template: "https://finance.daum.net/api/talk/A{local_code}?page=1&perPage=30"
+    assets:
+      - ticker: "005930.KS"
+        local_code: "005930"
+        name: "Samsung Electronics"
+        local_name: "삼성전자"
+        cashtags: ["$005930", "$005930.KS", "#삼성전자"]
+        keywords: ["005930", "삼성전자", "삼전", "Samsung Electronics"]
+      - ticker: "000660.KS"
+        local_code: "000660"
+        name: "SK Hynix"
+        local_name: "SK하이닉스"
+        cashtags: ["$000660", "$000660.KS", "#하이닉스"]
+        keywords: ["000660", "SK하이닉스", "하이닉스", "SK Hynix"]
+      - ticker: "035420.KS"
+        local_code: "035420"
+        name: "NAVER Corp"
+        local_name: "네이버"
+        cashtags: ["$035420", "$035420.KS", "#네이버"]
+        keywords: ["035420", "네이버", "NAVER"]
+      - ticker: "035720.KS"
+        local_code: "035720"
+        name: "Kakao Corp"
+        local_name: "카카오"
+        cashtags: ["$035720", "$035720.KS", "#카카오"]
+        keywords: ["035720", "카카오", "Kakao"]
+      - ticker: "005380.KS"
+        local_code: "005380"
+        name: "Hyundai Motor"
+        local_name: "현대차"
+        cashtags: ["$005380", "$005380.KS", "#현대차"]
+        keywords: ["005380", "현대차", "현대자동차", "Hyundai Motor"]

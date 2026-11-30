@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HengSeng &amp; KRX Sentiment Price Prediction Report</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #162033;
+      --border: #26344d;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --bull: #10b981;
+      --bear: #ef4444;
+      --neut: #f59e0b;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1360px; margin: 0 auto; padding: 28px 24px 60px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .meta-pills { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 14px; font-size: 0.82rem; color: var(--accent);
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; margin-bottom: 24px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 22px;
+    }
+    .card h2, .card h3 { margin: 0 0 12px; font-size: 1.12rem; color: #f8fafc; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:hover td { background: rgba(56, 189, 248, 0.04); }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 6px; font-weight: 600; font-size: 0.76rem;
+    }
+    .BULLISH, .LONG { background: rgba(16, 185, 129, 0.16); color: var(--bull); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .BEARISH, .SHORT { background: rgba(239, 68, 68, 0.16); color: var(--bear); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .NEUTRAL { background: rgba(245, 158, 11, 0.16); color: var(--neut); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .pos-num { color: var(--bull); font-weight: 600; }
+    .neg-num { color: var(--bear); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.84rem; }
+    .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    select {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem;
+    }
+    .ticker-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+    .note-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 0.84rem; }
+    .note-box strong { color: var(--accent); }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>HengSeng &amp; KRX Sentiment Price Prediction Report</h1>
+      <div class="subtitle">UTC-Aligned Apify Social Sentiment + Exa News + Walk-Forward n+1 Forecasts</div>
+    </div>
+    <div class="meta-pills">
+      <span class="pill">Generated: {{ generated_at_utc }}</span>
+      <span class="pill">Mode: {{ run_mode }}</span>
+      <span class="pill">Assets: {{ total_assets }} | Posts: {{ total_mentions }}</span>
+    </div>
+  </header>
+
+  {% for ex_id, sigs in signals_by_exchange.items() %}
+  <section class="card">
+    <h2>{{ ex_id }} Exchange — Ranked by Social Mentions, Sentiment &amp; Direction</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Ticker / Asset</th>
+            <th>Current Price</th>
+            <th>n+1 Forecast</th>
+            <th>Social Sent</th>
+            <th>Exa News</th>
+            <th>Divergence</th>
+            <th>Direction</th>
+            <th>Position</th>
+            <th>Support (S1 / S2)</th>
+            <th>Resistance (R1 / R2)</th>
+            <th>Mentions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in sigs %}
+          <tr>
+            <td class="mono">{{ loop.index }}</td>
+            <td>
+              <strong>{{ s.ticker }}</strong><br/>
+              <span class="muted">{{ s.asset_name }} ({{ s.local_name }})</span>
+            </td>
+            <td class="mono">{{ "%.2f"|format(s.current_price) }} {{ s.currency }}</td>
+            <td class="mono">
+              <strong>{{ "%.2f"|format(s.predicted_next_price) }}</strong>
+              <span class="{{ 'pos-num' if s.predicted_return_pct >= 0 else 'neg-num' }}">
+                ({{ "%+.2f"|format(s.predicted_return_pct) }}%)
+              </span><br/>
+              <span class="muted" style="font-size:0.75rem;">[{{ "%.1f"|format(s.prediction_low) }} – {{ "%.1f"|format(s.prediction_high) }}]</span>
+            </td>
+            <td class="mono {{ 'pos-num' if s.sentiment_score >= 0 else 'neg-num' }}">{{ "%+.3f"|format(s.sentiment_score) }}</td>
+            <td class="mono {{ 'pos-num' if s.news_sentiment_score >= 0 else 'neg-num' }}">{{ "%+.3f"|format(s.news_sentiment_score) }}</td>
+            <td class="mono">{{ "%+.3f"|format(s.sentiment_divergence) }}</td>
+            <td><span class="badge {{ s.direction }}">{{ s.direction }}</span></td>
+            <td>
+              <span class="badge {{ s.position }}">{{ s.position }}</span>
+              {% if s.position_size_pct > 0 %}
+              <span class="mono muted">{{ "%.0f"|format(s.position_size_pct) }}%</span>
+              {% endif %}
+            </td>
+            <td class="mono">{{ "%.2f"|format(s.support_resistance.support_1) }} / {{ "%.2f"|format(s.support_resistance.support_2) }}</td>
+            <td class="mono">{{ "%.2f"|format(s.support_resistance.resistance_1) }} / {{ "%.2f"|format(s.support_resistance.resistance_2) }}</td>
+            <td class="mono">
+              <strong>{{ s.mention_count }}</strong><br/>
+              <span class="muted" style="font-size:0.74rem;">
+                {% for src, cnt in s.source_breakdown.items() %}{{ src }}:{{ cnt }}{% if not loop.last %}, {% endif %}{% endfor %}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ticker-notes">
+      {% for s in sigs %}
+      <div class="note-box">
+        <strong>{{ s.ticker }} ({{ s.local_name }})</strong> · Actors: <span class="mono muted">{{ s.actor_ids_used | join(", ") }}</span>
+        <p style="margin:6px 0;">{{ s.narrative_summary }}</p>
+        {% if s.support_resistance.crowd_targets %}
+        <div class="muted">Crowd S/R Targets: <span class="mono">{{ s.support_resistance.crowd_targets | join(", ") }}</span></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>HKEX: Mentions vs. Social &amp; News Sentiment</h3>
+      <div id="chart-hkex" style="height:340px;"></div>
+    </div>
+    <div class="card">
+      <h3>KRX: Mentions vs. Social &amp; News Sentiment</h3>
+      <div id="chart-krx" style="height:340px;"></div>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="controls">
+      <h3 style="margin:0;">Interactive Ticker Price, S/R Levels &amp; n+1 Prediction</h3>
+      <select id="ticker-select" onchange="renderTickerChart(this.value)"></select>
+    </div>
+    <div id="chart-ticker" style="height:400px;"></div>
+  </section>
+
+  <section class="card">
+    <h2>Out-of-Sample Walk-Forward Validation (Purged Expanding Window)</h2>
+    <div style="overflow-x:auto; margin-bottom:18px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>OOS Samples</th>
+            <th>RMSE (% Price)</th>
+            <th>MAE (% Price)</th>
+            <th>MAPE (%)</th>
+            <th>Hit Rate (%)</th>
+            <th>Sharpe</th>
+            <th>Cum. Return (%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in comparisons %}
+          <tr>
+            <td><strong>{{ c.model_name }}</strong></td>
+            <td class="mono">{{ c.n_oos_samples }}</td>
+            <td class="mono">{{ "%.4f"|format(c.rmse) }}</td>
+            <td class="mono">{{ "%.4f"|format(c.mae) }}</td>
+            <td class="mono">{{ "%.4f"|format(c.mape_pct) }}</td>
+            <td class="mono {{ 'pos-num' if c.directional_accuracy_pct > 50 else '' }}">{{ "%.2f"|format(c.directional_accuracy_pct) }}%</td>
+            <td class="mono">{{ "%.2f"|format(c.strategy_sharpe) }}</td>
+            <td class="mono {{ 'pos-num' if c.cumulative_return_pct >= 0 else 'neg-num' }}">{{ "%+.2f"|format(c.cumulative_return_pct) }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="chart-oos" style="height:320px;"></div>
+  </section>
+</div>
+
+<script>
+const PAYLOAD = {{ chart_payloads_json | safe }};
+const DARK_LAYOUT = {
+  paper_bgcolor: "rgba(0,0,0,0)",
+  plot_bgcolor: "rgba(0,0,0,0)",
+  font: { color: "#e5e7eb", size: 12 },
+  margin: { t: 54, r: 54, b: 62, l: 58 },
+  xaxis: { gridcolor: "#1e293b", automargin: true },
+  yaxis: { gridcolor: "#1e293b", automargin: true },
+  legend: { orientation: "h", y: 1.15, x: 0 }
+};
+
+function renderExchangeChart(exId, divId) {
+  const d = PAYLOAD.exchange_bars[exId];
+  if (!d) return;
+  Plotly.newPlot(divId, [
+    { x: d.tickers, y: d.mentions, name: "Social Mentions", type: "bar", marker: { color: "#38bdf8", opacity: 0.75 }, yaxis: "y2" },
+    { x: d.tickers, y: d.social_sent, name: "Social Sentiment", type: "scatter", mode: "lines+markers", line: { color: "#10b981", width: 3 } },
+    { x: d.tickers, y: d.news_sent, name: "Exa News Sentiment", type: "scatter", mode: "lines+markers", line: { color: "#f59e0b", width: 2, dash: "dot" } }
+  ], {
+    ...DARK_LAYOUT,
+    yaxis: { title: "Sentiment [-1, +1]", range: [-1.05, 1.05], gridcolor: "#1e293b", automargin: true },
+    yaxis2: { title: "Mentions", overlaying: "y", side: "right", showgrid: false, automargin: true }
+  }, { responsive: true });
+}
+
+function renderTickerChart(ticker) {
+  const s = PAYLOAD.ticker_series[ticker];
+  if (!s) return;
+  const xLast = s.timestamps[s.timestamps.length - 1];
+  Plotly.newPlot("chart-ticker", [
+    { x: s.timestamps, y: s.closes, name: `Close (${s.currency})`, type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 2.5 } },
+    { x: [xLast, s.next_ts], y: [s.closes[s.closes.length - 1], s.pred_next], name: "n+1 Forecast", type: "scatter", mode: "lines+markers", line: { color: "#f59e0b", dash: "dash", width: 2.5 }, marker: { size: 9 } },
+    { x: s.timestamps, y: Array(s.timestamps.length).fill(s.r1), name: `R1 (${s.r1})`, type: "scatter", mode: "lines", line: { color: "#ef4444", dash: "dot", width: 1.5 } },
+    { x: s.timestamps, y: Array(s.timestamps.length).fill(s.s1), name: `S1 (${s.s1})`, type: "scatter", mode: "lines", line: { color: "#10b981", dash: "dot", width: 1.5 } },
+    { x: s.timestamps, y: s.social_sent, name: "24h Social Sent", type: "scatter", mode: "lines", yaxis: "y2", line: { color: "#a78bfa", width: 1.5 } }
+  ], {
+    ...DARK_LAYOUT,
+    margin: { t: 74, r: 58, b: 62, l: 62 },
+    title: { text: s.label, font: { size: 14 }, y: 0.97 },
+    legend: { orientation: "h", y: 1.12, x: 0 },
+    xaxis: { type: "date", tickformat: "%b %d %H:%M", gridcolor: "#1e293b", automargin: true },
+    yaxis: { title: `Price (${s.currency})`, gridcolor: "#1e293b", automargin: true },
+    yaxis2: { title: "Sentiment", overlaying: "y", side: "right", range: [-1, 1], showgrid: false, automargin: true }
+  }, { responsive: true });
+}
+
+function renderOOSChart() {
+  const o = PAYLOAD.oos_curve;
+  if (!o || !o.timestamps.length) return;
+  Plotly.newPlot("chart-oos", [
+    { x: o.timestamps, y: o.multimodal_cum_pct, name: "Multimodal (Price + Social + Exa News)", type: "scatter", mode: "lines", line: { color: "#10b981", width: 2.5 } },
+    { x: o.timestamps, y: o.tech_cum_pct, name: "Price & Technicals Only", type: "scatter", mode: "lines", line: { color: "#94a3b8", dash: "dash", width: 2 } }
+  ], {
+    ...DARK_LAYOUT,
+    xaxis: { type: "date", tickformat: "%b %d %H:%M", gridcolor: "#1e293b", automargin: true },
+    yaxis: { title: "Simulated OOS Return (%)", gridcolor: "#1e293b", automargin: true }
+  }, { responsive: true });
+}
+
+renderExchangeChart("HKEX", "chart-hkex");
+renderExchangeChart("KRX", "chart-krx");
+renderOOSChart();
+
+const selectEl = document.getElementById("ticker-select");
+Object.keys(PAYLOAD.ticker_series).forEach((t, idx) => {
+  const opt = document.createElement("option");
+  opt.value = t;
+  opt.textContent = PAYLOAD.ticker_series[t].label;
+  if (idx === 0) opt.selected = true;
+  selectEl.appendChild(opt);
+});
+if (selectEl.value) renderTickerChart(selectEl.value);
+</script>
+</body>
+</html>

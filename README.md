@@ -1,6 +1,26 @@
-# HengSeng & KRX Multilingual Sentiment Price Prediction Agent
+<div align="center">
+
+# HengSeng & KRX Multilingual Sentiment Agent
+
+**Multilingual Cantonese/Traditional Chinese & Korean sentiment + quantitative price-prediction pipeline for HKEX and KRX equities.**
+
+[![Design Doc](https://img.shields.io/badge/Architecture-DECISION.md-2563EB?style=flat-square&logo=markdown&logoColor=white)](DECISION.md)
+![Python](https://img.shields.io/badge/Python-uv-3776AB?style=flat-square&logo=python&logoColor=white)
+![Markets](https://img.shields.io/badge/Markets-HKEX_%26_KRX_(10_tickers)-0F172A?style=flat-square)
+![Validation](https://img.shields.io/badge/Validation-Purged_Walk--Forward-16A34A?style=flat-square)
+
+</div>
+
+---
 
 A Python sentiment and quantitative forecasting pipeline covering **5 HKEX (Hong Kong)** and **5 KRX (South Korea)** equities, two configured social sources per exchange, recent news, hybrid support/resistance detection, and purged walk-forward out-of-sample validation. `n+1` means the next completed bar at the selected interval (one hour by default).
+
+### Highlights
+
+* **Multi-Source Ingestion with Fallbacks:** Apify actor adapters with automatic fallback to public direct endpoints (`LIHKG`, `Telegram`, `Naver Finance`, `Daum Finance`), plus Exa / yfinance news and market data.
+* **Leakage-Safe Time-Series Design:** Strict UTC causal alignment across `UTC+8` (HKT) and `UTC+9` (KST) forums, paired with purged walk-forward out-of-sample validation.
+* **Deterministic Offline Mode:** Run the full pipeline end-to-end with `--mode demo` using synthetic bars, posts, and news — zero API keys or network required.
+* **Test Coverage:** 8 `pytest` test modules covering CLI, provenance, market data, UTC alignment, support/resistance, walk-forward splits, and E2E pipeline execution.
 
 ## Asset Universe & Apify Actor IDs
 
